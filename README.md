@@ -1,80 +1,80 @@
-# Hat İzleyen Yarış Robotu – Arduino
+# Line Follower Racer
 
-Okul ve **Teknofest** tarzı çizgi izleme yarışmaları için hızlı bir hat izleyen robot yazılımı.
-Basit "sola dön / sağa dön" mantığı yerine yarışmacı robotlarda kullanılan teknikler var:
+*[Türkçe](README.tr.md)*
 
-| Özellik | Açıklama |
+Firmware for a fast line-following robot, aimed at school and Teknofest-style line races. Most line followers
+I saw were "if the left sensor sees black, turn left". I wanted to see what the faster robots do differently,
+so this one measures exactly where the line is, runs a PID loop on it and speeds up on straights.
+
+## What it does
+
+- **Knows how far off the line it is.** Five analog sensors and a weighted average give a position from
+  0 to 4000, not just "left" or "right".
+- **Ignores room lighting.** Each sensor is read once with its IR LED on and once with it off, and only the
+  difference is used, so sunlight or a bright hall doesn't confuse it.
+- **Calibrates itself.** Hold the button for a second and the robot turns left and right on the spot,
+  learns the black and white value of every sensor and saves them to EEPROM.
+- **Goes faster where it can.** After 150 ms on a straight it ramps up to top speed, and it drops back to
+  corner speed the moment the error grows.
+- **Finds the line again.** If the line disappears it turns hard toward the side where it last saw it.
+- **Times its laps.** A marker sensor on the right sees the start/finish marker, prints each lap time and
+  the best lap, and stops after a set number of laps.
+- **Can be tuned without re-uploading.** Commands like `kp=0.1` or `v=160` over serial, `save` to keep them.
+
+## Parts
+
+Arduino Nano, a QTR-5A (or five TCRT5000s), a TB6612FNG motor driver (much more efficient than an L298N),
+two N20 micro gear motors, a 2S LiPo, one more TCRT5000 for the lap marker, a button, a buzzer and an LED.
+Wiring and a few mechanical tips are in [docs/wiring.md](docs/wiring.md).
+
+## Running it
+
+1. Open `line_follower/line_follower.ino` in the Arduino IDE, select **Arduino Nano** and upload.
+2. Put the robot on the line and **hold the button for 1 second**. It turns on the spot for 3 seconds to
+   calibrate. One short beep means it worked; a long beep means a sensor never saw both colours, usually
+   because the array is mounted too high.
+3. **Short press** the button: a 3-second countdown and the race starts. Another short press stops it.
+
+Serial commands (115200 baud):
+
+| Command | Meaning |
 |---|---|
-| **5 analog sensör + ağırlıklı ortalama** | Çizginin konumunu 0–4000 arasında hassas ölçer (sadece "solda/sağda" değil, "ne kadar solda") |
-| **Ortam ışığı iptali** | Sensör LED'i açıkken ve kapalıyken ölçüp farkını alır; salon ışığı sonucu bozmaz |
-| **Otomatik kalibrasyon** | Butona 1 sn basınca robot yerinde döner, her sensörün siyah/beyaz değerini öğrenir, EEPROM'a yazar |
-| **PID kontrol** | Integral sargı korumalı, gerçek `dt` ile hesaplanan PID |
-| **Hız profili** | 150 ms düz gidince yavaş yavaş en yüksek hıza çıkar, virajı görünce anında yavaşlar |
-| **Kayıp çizgi kurtarma** | Çizgi kaybolursa en son görüldüğü tarafa en sert dönüşle arar |
-| **Tur zamanlayıcı** | Sağdaki işaret sensörü başlangıç/bitiş işaretini görür, tur süresini ve en iyi turu yazar, N turda durur |
-| **Seri porttan ayar** | `kp=0.1`, `kd=1.2`, `v=160` gibi komutlarla kod yüklemeden ayar, `kaydet` ile EEPROM'a yazma |
-| **Telemetri** | `tel` komutu ile konum, hata, hız verisi; Arduino Seri Çizici'de canlı grafik veya Python ile analiz |
+| `kp=0.08` `ki=0` `kd=0.9` | PID gains |
+| `v=150` / `vmax=230` | Corner speed / top speed on straights |
+| `laps=2` | Stop after this many laps (0 = never) |
+| `show` `save` `defaults` | Print, save to EEPROM, reset parameters |
+| `cal` `start` `stop` | Calibrate, start, stop |
+| `sensors` | Print the sensor values and position |
+| `tel` | Telemetry on/off (position, error, speed, correction) |
 
-## Malzemeler
+## The tricky parts
 
-| Parça | Not |
-|---|---|
-| Arduino Nano | Hafif ve küçük; Uno da olur (A6/A7 yerine başka analog pin seç) |
-| QTR-5A veya 5 × TCRT5000 | Analog çıkışlı 5'li dizi |
-| TB6612FNG motor sürücü | L298N'den çok daha verimli, yarış için tercih edilir |
-| N20 mikro redüktörlü motor × 2 | 6 V, 600–1000 rpm |
-| 2S LiPo (7.4 V) | Hafif ve yüksek akım |
-| İşaret sensörü (TCRT5000) | Sağ tarafta, başlangıç/bitiş işareti için |
-| Buton, buzzer, LED | |
+- **Telling corners from straights.** Speeding up as soon as the error is small would make the speed jump around in
+  S-bends. Requiring 150 ms of small error before accelerating, and ramping up a little each loop, keeps it calm.
+- **Saving settings safely.** Parameters go to EEPROM with a signature and a checksum. A struct has padding
+  bytes, so I zero the whole struct before filling it; otherwise the checksum could change from one boot to the next.
+- **PID tuning.** It always comes down to the track. My method is in [docs/pid-tuning.md](docs/pid-tuning.md):
+  Kp until it takes the corners, Kd until the wobble stops, then speed. `tools/plot_telemetry.py` turns a
+  telemetry log into graphs and tells you whether the robot is zigzagging.
 
-Bağlantılar: [`docs/baglanti.md`](docs/baglanti.md)
+There's also a [race day checklist](docs/race-day.md).
 
-## Dosyalar
+## Tests
 
-```
-yaris_robotu/
-├── yaris_robotu.ino   → durum makinesi (BEKLE, KALİBRASYON, GERİ SAYIM, YARIŞ, BİTTİ), seri komutlar
-├── Ayarlar.h          → pinler ve varsayılan değerler
-├── Hesap.h / .cpp     → normalize, konum hesabı, hız profili, tur sayacı (donanımsız, test edilir)
-├── Sensorler.h / .cpp → sensör okuma, ortam ışığı iptali, kalibrasyon
-├── Motorlar.h / .cpp  → TB6612FNG sürücü
-├── PID.h / .cpp       → PID sınıfı
-└── Parametreler.h/.cpp→ EEPROM'da saklanan ayarlar ve "kp=..." komut çözücü
-test/                  → 23 birim testi + bütün sketch'in bilgisayarda derlenmesi
-araclar/telemetri_ciz.py → telemetri kaydını grafiğe döker, zikzak oranını hesaplar
-docs/                  → bağlantı, PID ayar rehberi, yarış günü kontrol listesi
-```
-
-## Kullanım
-
-1. `yaris_robotu/yaris_robotu.ino`'yu Arduino IDE'de aç, **Arduino Nano** seç, yükle.
-2. Robotu çizginin üstüne koy, **butona 1 sn basılı tut**: robot 3 sn yerinde dönerek kalibre olur
-   (1 kısa bip = başarılı, uzun bip = başarısız; sensör yüksekliğini kontrol et).
-3. Butona **kısa bas**: 3 saniye geri sayım, sonra yarış başlar. Tekrar kısa basınca durur.
-
-### Seri komutlar (115200 baud)
-
-| Komut | Anlamı |
-|---|---|
-| `kp=0.08` `ki=0` `kd=0.9` | PID katsayıları |
-| `v=150` | Virajdaki (taban) hız |
-| `vmax=230` | Düzlükteki en yüksek hız |
-| `tur=2` | Kaç tur sonra dursun (0 = durmasın) |
-| `goster` | Parametreleri yaz |
-| `kaydet` | EEPROM'a kaydet (elektrik gidince kaybolmaz) |
-| `varsayilan` | Varsayılan değerlere dön |
-| `kal` | Kalibrasyonu başlat |
-| `sensor` | Sensör değerlerini ve konumu yaz (hata ayıklama) |
-| `basla` / `dur` | Yarışı başlat / durdur |
-| `tel` | Telemetriyi aç/kapa |
-
-## Testler
+The position, speed profile, lap timer and parameter parsing have 24 tests that run on a PC, and the
+whole sketch is compiled and run against a fake Arduino API:
 
 ```bash
-cd test && ./testleri_calistir.sh
+cd test && ./run_tests.sh
 ```
 
-## PID nasıl ayarlanır?
+So far it has been tested this way, not on a built robot.
 
-Kısaca: önce sadece Kp ile virajları aldır, sonra Kd ile salınımı söndür, en son hızı artır.
-Adım adım rehber ve ölçümle ayar: [`docs/pid-ayari.md`](docs/pid-ayari.md)
+## What's next
+
+Reading the track's curve markers to brake before a corner instead of in it, and saving a "map" of the
+first lap to go faster on the second.
+
+---
+*This is a study project. I wrote it together with Claude, an AI assistant, and I'm using it to learn how
+each part works.*
