@@ -74,7 +74,3 @@ So far it has been tested this way, not on a built robot.
 
 Reading the track's curve markers to brake before a corner instead of in it, and saving a "map" of the
 first lap to go faster on the second.
-
----
-*This is a study project. I wrote it together with Claude, an AI assistant, and I'm using it to learn how
-each part works.*

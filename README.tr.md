@@ -76,7 +76,3 @@ cd test && ./run_tests.sh
 
 Virajın içinde değil öncesinde fren yapmak için pistteki viraj işaretlerini okumak ve ilk turun bir "haritasını"
 kaydedip ikinci turda daha hızlı gitmek.
-
----
-*Bu bir öğrenme projesi. Claude adlı yapay zekâ asistanıyla birlikte yazdım ve her parçanın nasıl çalıştığını
-öğrenmek için kullanıyorum.*
